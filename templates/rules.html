@@ -1,0 +1,167 @@
+{% extends "base.html" %}
+
+{% block title %}Detection Rules - Prompt Injection Gateway{% endblock %}
+
+{% block content %}
+<div class="row g-3 mb-4">
+    <div class="col-12 d-flex justify-content-between align-items-center flex-wrap gap-2">
+        <div>
+            <h2 class="fw-bold mb-1"><i class="bi bi-sliders text-warning me-2"></i>Detection Rules Engine</h2>
+            <p class="text-secondary small mb-0">Active Layer 1 and Layer 2 inspection rules stored in Oracle Database (DETECTION_RULES table)</p>
+        </div>
+        <div class="d-flex gap-2">
+            <button class="btn btn-outline-info btn-sm" onclick="loadRules()">
+                <i class="bi bi-arrow-clockwise me-1"></i> Reload Rules
+            </button>
+        </div>
+    </div>
+</div>
+
+<!-- Rule Architecture Overview Card -->
+<div class="row g-3 mb-4">
+    <div class="col-md-3">
+        <div class="cyber-card p-3">
+            <div class="text-info fw-bold mb-1"><i class="bi bi-1-circle me-1"></i>Layer 1: Rule-Based</div>
+            <div class="small text-secondary">Regex signatures targeting overrides, jailbreaks, prompt leaks, and tool execution.</div>
+        </div>
+    </div>
+    <div class="col-md-3">
+        <div class="cyber-card p-3">
+            <div class="text-warning fw-bold mb-1"><i class="bi bi-2-circle me-1"></i>Layer 2: Structural</div>
+            <div class="small text-secondary">Analyzes synthetic delimiters, conversational turns, invisible zero-width chars, and entropy.</div>
+        </div>
+    </div>
+    <div class="col-md-3">
+        <div class="cyber-card p-3">
+            <div class="text-primary fw-bold mb-1"><i class="bi bi-3-circle me-1"></i>Layer 3: Lightweight ML</div>
+            <div class="small text-secondary">TF-IDF vector cosine similarity against benchmark prompt injection signatures.</div>
+        </div>
+    </div>
+    <div class="col-md-3">
+        <div class="cyber-card p-3">
+            <div class="text-success fw-bold mb-1"><i class="bi bi-4-circle me-1"></i>Layer 4: Contextual</div>
+            <div class="small text-secondary">Distinguishes educational and technical defense inquiries from hostile attacks.</div>
+        </div>
+    </div>
+</div>
+
+<!-- Detection Rules Table -->
+<div class="cyber-card">
+    <div class="cyber-card-header d-flex justify-content-between align-items-center">
+        <span><i class="bi bi-shield-check text-success me-2"></i>Configured Detection Rules</span>
+        <span class="badge bg-secondary" id="rulesCountBadge">Loading...</span>
+    </div>
+    <div class="table-responsive">
+        <table class="table table-cyber align-middle">
+            <thead>
+                <tr>
+                    <th>Status</th>
+                    <th>Rule ID</th>
+                    <th>Name</th>
+                    <th>Category</th>
+                    <th>Severity</th>
+                    <th>Base Weight</th>
+                    <th>Pattern Snippet</th>
+                    <th>Action</th>
+                </tr>
+            </thead>
+            <tbody id="rulesTableBody">
+                <tr>
+                    <td colspan="8" class="text-center text-muted py-4">
+                        <div class="spinner-border spinner-border-sm text-info me-2"></div>
+                        Querying Oracle DETECTION_RULES...
+                    </td>
+                </tr>
+            </tbody>
+        </table>
+    </div>
+</div>
+{% endblock %}
+
+{% block extra_scripts %}
+<script>
+    async function loadRules() {
+        try {
+            const res = await fetch('/api/rules');
+            const data = await res.json();
+            const rules = data.rules || [];
+            document.getElementById('rulesCountBadge').textContent = `${rules.length} Rules`;
+            const tbody = document.getElementById('rulesTableBody');
+            tbody.innerHTML = '';
+
+            if (rules.length === 0) {
+                tbody.innerHTML = '<tr><td colspan="8" class="text-center text-muted">No rules configured in database.</td></tr>';
+                return;
+            }
+
+            rules.forEach(r => {
+                const tr = document.createElement('tr');
+                const isChecked = r.is_enabled ? 'checked' : '';
+                const sevBadge = r.severity === 'CRITICAL' ? 'badge bg-danger' :
+                                (r.severity === 'HIGH' ? 'badge bg-warning text-dark' :
+                                (r.severity === 'MEDIUM' ? 'badge bg-info text-dark' : 'badge bg-secondary'));
+
+                tr.innerHTML = `
+                    <td>
+                        <div class="form-check form-switch">
+                            <input class="form-check-input" type="checkbox" id="switch_${r.id}" ${isChecked} onchange="toggleRule('${r.id}', this.checked)">
+                        </div>
+                    </td>
+                    <td class="font-monospace small text-info">${r.id}</td>
+                    <td>
+                        <strong>${r.name}</strong>
+                        <div class="text-muted small">${r.description || ''}</div>
+                    </td>
+                    <td><span class="badge bg-dark border border-secondary">${r.category}</span></td>
+                    <td><span class="${sevBadge}">${r.severity}</span></td>
+                    <td><span class="fw-bold">${r.weight}</span></td>
+                    <td>
+                        <code class="text-info small" style="max-width: 200px; display: inline-block; overflow: hidden; text-overflow: ellipsis; white-space: nowrap;">
+                            ${escapeHtml(r.pattern || '')}
+                        </code>
+                    </td>
+                    <td>
+                        <button class="btn btn-outline-info btn-sm" onclick="showRuleModal('${r.id}', '${encodeURIComponent(r.name)}', '${encodeURIComponent(r.pattern || '')}')">
+                            <i class="bi bi-eye"></i>
+                        </button>
+                    </td>
+                `;
+                tbody.appendChild(tr);
+            });
+        } catch (e) {
+            console.error('Error loading rules:', e);
+            document.getElementById('rulesTableBody').innerHTML = `<tr><td colspan="8" class="text-center text-danger">Failed to load rules: ${e.message}</td></tr>`;
+        }
+    }
+
+    async function toggleRule(ruleId, isEnabled) {
+        try {
+            const res = await fetch('/api/rules/toggle', {
+                method: 'POST',
+                headers: { 'Content-Type': 'application/json' },
+                body: JSON.stringify({ rule_id: ruleId, is_enabled: isEnabled })
+            });
+            const data = await res.json();
+            if (data.status === 'SUCCESS') {
+                showToast(`Rule ${ruleId} updated: ${isEnabled ? 'Enabled' : 'Disabled'}`, 'success');
+            } else {
+                showToast(`Failed to update rule ${ruleId}`, 'error');
+            }
+        } catch (e) {
+            showToast(`Error: ${e.message}`, 'error');
+        }
+    }
+
+    function showRuleModal(id, name, pattern) {
+        alert(`Rule: ${decodeURIComponent(name)} (${id})\n\nPattern Regex:\n${decodeURIComponent(pattern)}`);
+    }
+
+    function escapeHtml(text) {
+        const div = document.createElement('div');
+        div.textContent = text;
+        return div.innerHTML;
+    }
+
+    document.addEventListener('DOMContentLoaded', loadRules);
+</script>
+{% endblock %}

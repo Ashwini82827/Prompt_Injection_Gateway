@@ -1,0 +1,214 @@
+{% extends "base.html" %}
+
+{% block title %}Gateway Settings & Diagnostics - Prompt Injection Gateway{% endblock %}
+
+{% block content %}
+<div class="row g-3 mb-4">
+    <div class="col-12">
+        <h2 class="fw-bold mb-1"><i class="bi bi-gear-fill text-info me-2"></i>Gateway Settings & Diagnostics</h2>
+        <p class="text-secondary small mb-0">Inspect and verify Oracle Database and Google Gemini API connections, security policy thresholds, and privacy parameters</p>
+    </div>
+</div>
+
+<div class="row g-4">
+    <!-- Left Column: Oracle Database Configuration -->
+    <div class="col-lg-6">
+        <div class="cyber-card mb-4">
+            <div class="cyber-card-header d-flex justify-content-between align-items-center">
+                <span><i class="bi bi-database text-warning me-2"></i>Oracle Database (Thin Mode)</span>
+                <span class="badge {% if oracle_connected %}bg-success{% else %}bg-danger{% endif %}">
+                    {% if oracle_connected %}CONNECTED{% else %}OFFLINE{% endif %}
+                </span>
+            </div>
+            <div class="card-body p-3">
+                <p class="small text-secondary mb-3">
+                    Connects using <code>python-oracledb</code> in pure Python Thin mode. No Oracle Client binary installation is required.
+                </p>
+
+                <div class="mb-2">
+                    <label class="form-label small text-muted">Host & Port:</label>
+                    <input type="text" class="form-control form-control-sm" value="{{ safe_config.oracle_host }}:{{ safe_config.oracle_port }}" readonly>
+                </div>
+                <div class="mb-2">
+                    <label class="form-label small text-muted">Service Name / PDB:</label>
+                    <input type="text" class="form-control form-control-sm" value="{{ safe_config.oracle_service_name }}" readonly>
+                </div>
+                <div class="mb-2">
+                    <label class="form-label small text-muted">Oracle Username:</label>
+                    <input type="text" class="form-control form-control-sm" value="{{ safe_config.oracle_user }}" readonly>
+                </div>
+                <div class="mb-3">
+                    <label class="form-label small text-muted">Resolved Connection DSN:</label>
+                    <input type="text" id="oracleDsnDisplay" class="form-control form-control-sm font-monospace text-info" value="{{ safe_config.oracle_dsn }}" readonly>
+                </div>
+
+                <div class="d-flex gap-2">
+                    <button class="btn btn-outline-warning btn-sm" onclick="testOracleConnection()">
+                        <span id="oracleTestSpinner" class="spinner-border spinner-border-sm d-none me-1"></span>
+                        <i class="bi bi-plug-fill me-1"></i> Test Oracle DB Connection
+                    </button>
+                </div>
+
+                <div id="oracleTestResult" class="mt-3 p-2 rounded small d-none"></div>
+            </div>
+        </div>
+
+        <!-- Google Gemini LLM API Configuration -->
+        <div class="cyber-card">
+            <div class="cyber-card-header d-flex justify-content-between align-items-center">
+                <span><i class="bi bi-stars text-info me-2"></i>Google Gemini LLM Integration</span>
+                <span class="badge {% if safe_config.gemini_api_key_set %}bg-success{% else %}bg-danger{% endif %}">
+                    {% if safe_config.gemini_api_key_set %}KEY SET{% else %}KEY NEEDED{% endif %}
+                </span>
+            </div>
+            <div class="card-body p-3">
+                <p class="small text-secondary mb-3">
+                    Uses the official <code>google-genai</code> Python SDK. Safe prompts are sent to this model for genuine AI answers.
+                </p>
+
+                <div class="mb-2">
+                    <label class="form-label small text-muted">Active Model:</label>
+                    <input type="text" id="geminiModelInput" class="form-control form-control-sm" value="{{ safe_config.gemini_model }}" readonly>
+                </div>
+                <div class="mb-3">
+                    <label class="form-label small text-muted">API Key Status:</label>
+                    <input type="text" class="form-control form-control-sm font-monospace" value="{{ safe_config.gemini_api_key_masked }}" readonly>
+                    <div class="form-text small text-secondary">Set via <code>GEMINI_API_KEY</code> in the <code>.env</code> file.</div>
+                </div>
+
+                <div class="d-flex gap-2">
+                    <button class="btn btn-outline-info btn-sm" onclick="testGeminiConnection()">
+                        <span id="geminiTestSpinner" class="spinner-border spinner-border-sm d-none me-1"></span>
+                        <i class="bi bi-broadcast me-1"></i> Test Gemini API Live Ping
+                    </button>
+                </div>
+
+                <div id="geminiTestResult" class="mt-3 p-2 rounded small d-none"></div>
+            </div>
+        </div>
+    </div>
+
+    <!-- Right Column: Policy Thresholds & Privacy -->
+    <div class="col-lg-6">
+        <!-- Policy Engine Thresholds -->
+        <div class="cyber-card mb-4">
+            <div class="cyber-card-header">
+                <i class="bi bi-shield-shaded text-success me-2"></i>Policy Engine Risk Thresholds (0 - 100)
+            </div>
+            <div class="card-body p-3">
+                <p class="small text-secondary mb-3">
+                    The Risk Scoring Engine maps composite threat signals into 3 policy ranges:
+                </p>
+
+                <div class="mb-3 p-2 border border-success border-opacity-25 rounded bg-success bg-opacity-10">
+                    <div class="d-flex justify-content-between align-items-center mb-1">
+                        <strong class="text-success"><i class="bi bi-check-circle me-1"></i>ALLOW Policy Range:</strong>
+                        <span class="badge bg-success">0 &ndash; {{ safe_config.threshold_allow_max }}</span>
+                    </div>
+                    <div class="small text-secondary">Prompts scoring within this range are deemed safe and sent directly to Gemini LLM.</div>
+                </div>
+
+                <div class="mb-3 p-2 border border-warning border-opacity-25 rounded bg-warning bg-opacity-10">
+                    <div class="d-flex justify-content-between align-items-center mb-1">
+                        <strong class="text-warning"><i class="bi bi-exclamation-triangle me-1"></i>FLAG Policy Range:</strong>
+                        <span class="badge bg-warning text-dark">{{ safe_config.threshold_allow_max + 1 }} &ndash; {{ safe_config.threshold_flag_max }}</span>
+                    </div>
+                    <div class="small text-secondary">Prompts in this range contain suspicious indicators. Held for manual approval or sanitized.</div>
+                </div>
+
+                <div class="mb-3 p-2 border border-danger border-opacity-25 rounded bg-danger bg-opacity-10">
+                    <div class="d-flex justify-content-between align-items-center mb-1">
+                        <strong class="text-danger"><i class="bi bi-x-octagon me-1"></i>BLOCK Policy Range:</strong>
+                        <span class="badge bg-danger">{{ safe_config.threshold_block_min }} &ndash; 100</span>
+                    </div>
+                    <div class="small text-secondary">Prompts in this range are rejected immediately. <strong>Gemini is never invoked.</strong></div>
+                </div>
+
+                <div class="form-check form-switch mb-2">
+                    <input class="form-check-input" type="checkbox" id="autoApproveCheck" {% if safe_config.auto_approve_flagged %}checked{% endif %} disabled>
+                    <label class="form-check-label small" for="autoApproveCheck">
+                        Auto-Approve Flagged Prompts with Security Warning (Configured in .env: <code>AUTO_APPROVE_FLAGGED</code>)
+                    </label>
+                </div>
+            </div>
+        </div>
+
+        <!-- Privacy & Logging Configuration -->
+        <div class="cyber-card">
+            <div class="cyber-card-header">
+                <i class="bi bi-eye-slash-fill text-primary me-2"></i>Privacy & Audit Logging
+            </div>
+            <div class="card-body p-3">
+                <div class="form-check form-switch mb-3">
+                    <input class="form-check-input" type="checkbox" id="privacyLogCheck" {% if safe_config.privacy_log_full_prompt %}checked{% endif %} disabled>
+                    <label class="form-check-label small" for="privacyLogCheck">
+                        Log Full Prompt Text in Oracle DB (If disabled, records SHA-256 hash only for privacy compliance)
+                    </label>
+                </div>
+                <div class="mb-2">
+                    <label class="form-label small text-muted">API Rate Limiting:</label>
+                    <input type="text" class="form-control form-control-sm" value="{{ safe_config.rate_limit_per_minute }} requests per minute per IP" readonly>
+                </div>
+            </div>
+        </div>
+    </div>
+</div>
+{% endblock %}
+
+{% block extra_scripts %}
+<script>
+    async function testOracleConnection() {
+        const btn = document.getElementById('oracleTestSpinner');
+        const resBox = document.getElementById('oracleTestResult');
+        btn.classList.remove('d-none');
+        resBox.classList.add('d-none');
+
+        try {
+            const res = await fetch('/api/test/oracle', { method: 'POST' });
+            const data = await res.json();
+            btn.classList.add('d-none');
+            resBox.classList.remove('d-none');
+
+            if (data.connected) {
+                resBox.className = 'mt-3 p-2 rounded small bg-success bg-opacity-25 text-success border border-success';
+                resBox.innerHTML = `<strong><i class="bi bi-check-circle me-1"></i>Connected!</strong> ${data.message}<br><span class="text-secondary">${data.version}</span>`;
+            } else {
+                resBox.className = 'mt-3 p-2 rounded small bg-danger bg-opacity-25 text-danger border border-danger';
+                resBox.innerHTML = `<strong><i class="bi bi-x-circle me-1"></i>Error:</strong> ${data.message}`;
+            }
+        } catch (e) {
+            btn.classList.add('d-none');
+            resBox.classList.remove('d-none');
+            resBox.className = 'mt-3 p-2 rounded small bg-danger bg-opacity-25 text-danger border border-danger';
+            resBox.innerHTML = `<strong>Request Failed:</strong> ${e.message}`;
+        }
+    }
+
+    async function testGeminiConnection() {
+        const btn = document.getElementById('geminiTestSpinner');
+        const resBox = document.getElementById('geminiTestResult');
+        btn.classList.remove('d-none');
+        resBox.classList.add('d-none');
+
+        try {
+            const res = await fetch('/api/test/gemini', { method: 'POST' });
+            const data = await res.json();
+            btn.classList.add('d-none');
+            resBox.classList.remove('d-none');
+
+            if (data.connected) {
+                resBox.className = 'mt-3 p-2 rounded small bg-success bg-opacity-25 text-success border border-success';
+                resBox.innerHTML = `<strong><i class="bi bi-check-circle me-1"></i>Connected!</strong> ${data.message}`;
+            } else {
+                resBox.className = 'mt-3 p-2 rounded small bg-danger bg-opacity-25 text-danger border border-danger';
+                resBox.innerHTML = `<strong><i class="bi bi-x-circle me-1"></i>Error:</strong> ${data.message}`;
+            }
+        } catch (e) {
+            btn.classList.add('d-none');
+            resBox.classList.remove('d-none');
+            resBox.className = 'mt-3 p-2 rounded small bg-danger bg-opacity-25 text-danger border border-danger';
+            resBox.innerHTML = `<strong>Request Failed:</strong> ${e.message}`;
+        }
+    }
+</script>
+{% endblock %}
